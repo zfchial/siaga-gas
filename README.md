@@ -130,6 +130,11 @@ tabel pin, dan alasan potensiometer dipakai langsung sebagai % LEL ada di
 | `wokwi/sketch.ino` — `USE_OLED 0` | ✅ 312 KB (23 % flash) |
 | `firmware/siaga_gas_esp32.ino` — ESP32 core 4.0.0 | ✅ **1.131 KB (86 % flash)**, 50 KB RAM |
 | Logika (4 skenario) tanpa hardware | ✅ lihat `wokwi/uji_logika_hasil.txt` |
+| Uji manual di wokwi.com (proyek pengguna) | ✅ WASPADA → BAHAYA → katup TUTUP + LATCH |
+
+**Temuan uji yang sudah diperbaiki:** pembacaan sensor yang *jenuh* (mendekati skala penuh) sempat
+ditafsirkan sebagai galat E1, sehingga konsentrasi tampil 0 % dan alarm padam saat gas paling tinggi.
+Sekarang hanya ~0 V yang dianggap galat; pembacaan jenuh = konsentrasi sangat tinggi (alarm).
 
 Perbaikan yang perlu diketahui (sudah diterapkan di repo):
 

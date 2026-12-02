@@ -87,3 +87,21 @@ Menjalankan ulang (di Linux/macOS, butuh g++):
 # (lihat komentar di test_logika.cpp; stub tidak disertakan karena hanya alat bantu uji)
 g++ -std=c++17 -I<folder-stub> sketch.ino test_logika.cpp -o uji && ./uji
 ```
+
+## 7. Catatan penting: pembacaan jenuh bukan galat
+
+Saat potensiometer diputar **mentok maksimum**, ADC membaca 4095. Versi pertama simulasi
+menganggap nilai itu sebagai "sensor putus" (E1), sehingga konsentrasi tampil 0 % dan
+**alarm padam justru saat gas paling tinggi**. Itu berbahaya, dan sudah diperbaiki:
+
+- Hanya pembacaan ~0 V yang dianggap galat (kabel/pemanas putus).
+- Pembacaan mendekati skala penuh diperlakukan sebagai **konsentrasi sangat tinggi**
+  (alarm), bukan galat.
+
+Perbaikan yang sama diterapkan pada firmware asli (`readRs()`), karena pada sensor MQ-6
+konsentrasi sangat tinggi membuat Rs mengecil dan tegangan keluaran mendekati 5 V —
+kondisi yang tidak boleh ditafsirkan sebagai sensor rusak.
+
+> Nilai awal potensiometer di `diagram.json` adalah `15` dari 1023 (≈0,7 % LEL).
+> Kalau nilai awal terlalu tinggi (mis. 120 ≈ 5,9 % LEL), setelah alarm sistem sulit
+> direset karena syarat "di bawah 5 % LEL" tidak pernah terpenuhi.

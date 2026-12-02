@@ -185,7 +185,9 @@ float readRs(uint8_t pin, bool& ok) {
   for (int i = 0; i < 16; i++) { acc += analogRead(pin); delayMicroseconds(200); }
   float vout = (acc / 16.0f) * 3.3f / 4095.0f;      // tegangan di pin ADC (setelah pembagi 10k/20k)
   vout *= 2.0f;                                      // kembalikan ke skala 0..5 V (pembagi 1/2)
-  ok = (vout > 0.05f && vout < 4.95f);
+  // Hanya ~0 V yang dianggap galat (kabel/pemanas putus). Tegangan mendekati 5 V berarti
+  // Rs sangat kecil = konsentrasi gas sangat tinggi; itu harus memicu alarm, bukan E1.
+  ok = (vout > 0.03f);
   if (!ok) return 0;
   return RL_OHM * (VCC_SENSOR - vout) / vout;
 }

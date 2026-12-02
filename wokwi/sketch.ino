@@ -149,7 +149,10 @@ void readGas() {
     uint32_t acc = 0;
     for (uint8_t k = 0; k < 8; k++) acc += analogRead(ch[i].pin);
     float raw = acc / 8.0f;
-    ch[i].fault = (raw < 8 || raw > 4090);   // <8 = sensor/kabel putus (E1), >4090 = hubung ke VCC
+    // PENTING (keselamatan): hanya pembacaan ~0 V yang dianggap galat (kabel/sensor putus).
+    // Pembacaan jenuh (mendekati 4095) TIDAK boleh dianggap galat, karena itu berarti gas
+    // sangat tinggi — kalau dianggap galat, alarm justru padam saat bahaya memuncak.
+    ch[i].fault = (raw < 4);
     ch[i].lel   = ch[i].fault ? 0 : (raw / 4095.0f) * SKALA_POT;
     ch[i].ppm   = ch[i].lel / 100.0f * LEL_PPM;
 
