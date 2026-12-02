@@ -39,7 +39,7 @@
 // ============================== KONFIGURASI =================================
 // --- Identitas perangkat -----------------------------------------------------
 #define DEVICE_ID      "siaga-gas-outlet01"
-#define OUTLET_NAME    "Outlet Laundry Batam Center"
+#define OUTLET_NAME    "Laundry Swalayan Batu Aji"
 
 // --- Wi-Fi -------------------------------------------------------------------
 const char* WIFI_SSID  = "GANTI_SSID";
