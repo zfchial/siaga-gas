@@ -5,7 +5,7 @@ Proyek Individu UTS — Pengantar Rekayasa dan Desain
 Daffa Bagas Sukmana (2622023) · Teknik Komputer · Fakultas Teknologi Informasi · Institut Teknologi Batam
 
 Studi kasus: laundry swalayan 24 jam di Ruko Pemda II No. 9, Jl. Suprapto No. 17, Buliang, Batu Aji, Batam —
-**4 dryer gas 16 kg** (unit 1A–2B) yang disuplai dari **bank 6 tabung LPG 12 kg (Bright Gas) pada manifold** (regulator ganda, 2 gauge, ± 14 psi), dengan hanya **1 shift petugas** per hari.
+**4 dryer gas 16 kg** (unit 1A–2B) yang disuplai dari **bank 6 tabung LPG 12 kg (Bright Gas) pada manifold** (regulator ganda, 2 gauge, ± 14 psi), dengan **3 shift × 1 petugas** (24 jam, satu orang per shift).
 
 [![Dashboard](https://img.shields.io/badge/dashboard-live-4da3ff)](https://zfchial.github.io/siaga-gas/)
 [![Firmware](https://img.shields.io/badge/firmware-ESP32-30a46c)](#firmware)
