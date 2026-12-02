@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIAGA-GAS — Bantuan Tempel ke Wokwi</title>
+<style>
+:root{--bg:#0b1220;--card:#131f31;--line:#24374f;--txt:#e8eef7;--mut:#8ba3bb;--blue:#4da3ff;--green:#30a46c}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 system-ui,Segoe UI,Roboto,sans-serif;padding:18px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px} .sub{color:var(--mut);font-size:13px;margin-bottom:18px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.step h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.n{width:24px;height:24px;border-radius:50%;background:var(--blue);color:#04121f;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+button{cursor:pointer;font:inherit;font-weight:600;font-size:13px;padding:9px 14px;border-radius:9px;border:1px solid var(--blue);
+       background:var(--blue);color:#04121f}
+button.sec{background:transparent;color:var(--txt);border-color:var(--line)}
+textarea{width:100%;height:88px;background:#0a1422;color:#9fdcb8;border:1px solid var(--line);border-radius:8px;
+          font:12px/1.45 ui-monospace,monospace;padding:9px;margin-top:9px;resize:vertical}
+code{background:#0a1422;padding:1px 6px;border-radius:5px;font-size:12.5px}
+.ok{color:#5fd39b} .warn{color:#ffc56b} a{color:var(--blue)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style></head><body><div class="wrap">
+<h1>SIAGA-GAS — Bantuan Tempel ke Wokwi</h1>
+<div class="sub">Halaman ini hanya alat bantu: isinya sama persis dengan berkas di repo <code>wokwi/</code>. Tujuan: supaya kamu tidak perlu menyalin manual.</div>
+
+<div class="step"><h2><span class="n">1</span> Buka Wokwi, buat proyek ESP32</h2>
+<a href="https://wokwi.com/projects/new?template=esp32" target="_blank" rel="noopener">wokwi.com/projects/new?template=esp32</a>
+→ klik <b>ESP32</b> → <b>Sign in</b> dengan akun GitHub kamu (hanya kamu yang bisa, karena butuh password/2FA).
+</div>
+
+<div class="step"><h2><span class="n">2</span> Tempel ke tab <code>sketch.ino</code></h2>
+<div class="row"><button onclick="cp('t1',this)">Salin sketch.ino</button>
+<button class="sec" onclick="toggle('t1')">Lihat isi</button></div>
+<textarea id="t1" readonly spellcheck="false">/* ============================================================================
+   SIAGA-GAS — SIMULASI WOKWI (ESP32)
+   Deteksi kebocoran gas LPG dengan dua ambang, katup latching, kipas, beacon,
+   dan tombol reset lokal. Logika sama dengan firmware asli
+   (siaga_gas_esp32.ino), hanya bagian Wi-Fi/MQTT diganti cetakan Serial.
+
+   Cara pakai: lihat README.md di folder ini.
+   ============================================================================ */
+
+#include &lt;Arduino.h&gt;
+
+/* ---------------------------------------------------------------- OPSI ---- */
+#define USE_OLED   1     // 1 = pakai OLED SSD1306 128x64 (lib: Adafruit SSD1306)
+                         // 0 = tanpa OLED, cukup Serial Monitor
+#define USE_DHT    0     // 1 = pakai DHT22 (lib: &quot;DHT sensor library for ESPx&quot;)
+#define DEMO_FAST  1     // 1 = waktu dipercepat untuk demo (lihat catatan di bawah)
+                         // 0 = waktu sama dengan alat asli (60 detik / 3 detik)
+
+#if USE_OLED
+  #include &lt;Wire.h&gt;
+  #include &lt;Adafruit_GFX.h&gt;
+  #include &lt;Adafruit_SSD1306.h&gt;
+  Adafruit_SSD1306 oled(128, 64, &amp;Wire, -1);
+#endif
+
+#if USE_DHT
+  #include &quot;DHTesp.h&quot;
+  DHTesp dht;
+#endif
+
+/* ---------------------------------------------------------------- PIN ----- */
+// Analog (potensiometer = pengganti MQ-6). Semua di ADC1, sama seperti alat asli
+const uint8_t PIN_GAS[3]   = {34, 35, 32};   // ruang tabung, manifold, area dryer
+const uint8_t PIN_DHT      = 4;
+const uint8_t PIN_TAMPER   = 13;             // tombol: ditekan = pintu dibuka / node dilepas
+const uint8_t PIN_RESET    = 15;             // tombol reset lokal
+const uint8_t PIN_LED_KATUP_TUTUP = 25;      // LED merah  : relay katup &quot;tutup&quot;
+const uint8_t PIN_LED_KATUP_BUKA  = 26;      // LED hijau  : relay katup &quot;buka&quot;
+const uint8_t PIN_LED_KIPAS       = 27;      // LED biru   : relay kipas buang
+const uint8_t PIN_BUZZER          = 33;      // beacon / buzzer
+
+/* ---------------------------------------------------------------- KONSTAN - */
+const float LEL_WARN   = 10.0f;
+const float LEL_DANGER = 20.0f;
+const float LEL_CLEAR  = 5.0f;
+
+const uint16_t SAMPLE_MS      = 2000;   // siklus baca 2 detik
+const uint8_t  DEBOUNCE_COUNT = 3;      // 3 sampel berturut sebelum memutuskan
+
+#if DEMO_FAST
+  const uint32_t RESET_HOLD_MS = 1500;  // demo: tahan 1,5 detik
+  const uint32_t CLEAR_HOLD_MS = 8000;  // demo: aman 8 detik
+#else
+  const uint32_t RESET_HOLD_MS = 3000;  // alat asli: tahan 3 detik
+  const uint32_t CLEAR_HOLD_MS = 60000; // alat asli: aman 60 detik
+#endif
+
+const float LEL_PPM   = 18000.0f;   // 1,8 % vol LPG = 100 % LEL
+const float SKALA_POT = 50.0f;      // potensiometer penuh = 50 % LEL (2,5x ambang bahaya)
+
+/* ---------------------------------------------------------------- STATE --- */
+enum Status { NORMAL, WASPADA, BAHAYA };
+const char* namaStatus(Status s) {
+  return s == NORMAL ? &quot;NORMAL&quot; : (s == WASPADA ? &quot;WASPADA&quot; : &quot;BAHAYA&quot;);
+}
+
+struct Kanal {
+  uint8_t pin;
+  float   lel  = 0;
+  float   ppm  = 0;
+  bool    fault = false;
+  uint8_t over  = 0;      // jumlah sampel berturut &gt;= ambang bahaya
+};
+Kanal ch[3] = {{PIN_GAS[0]}, {PIN_GAS[1]}, {PIN_GAS[2]}};
+const char* namaKanal[3] = {&quot;RUANG TABUNG&quot;, &quot;MANIFOLD&quot;, &quot;AREA DRYER&quot;};
+
+Status  status_    = NORMAL;
+bool    latched    = false;     // terkunci setelah BAHAYA
+bool    katupTutup = false;     // true = gas diputus
+bool    kipas      = false;
+bool    beacon     = false;
+bool    tamper     = false;
+uint32_t belowClearSince = 0;
+uint32_t lastSample = 0;
+uint32_t tMulai     = 0;
+
+/* ---------------------------------------------------------------- UTIL ---- */
+bool tombolDitahan(uint8_t pin, uint32_t ms) {
+  if (digitalRead(pin) != LOW) return false;
+  uint32_t t0 = millis();
+  while (digitalRead(pin) == LOW) {
+    if (millis() - t0 &gt;= ms) return true;
+    delay(10);
+  }
+  return false;
+}
+
+void setKipas(bool on) {
+  kipas = on;
+  digitalWrite(PIN_LED_KIPAS, on ? HIGH : LOW);
+}
+void setBeacon(bool on) {
+  beacon = on;
+  if (on) tone(PIN_BUZZER, 2400); else noTone(PIN_BUZZER);
+}
+// pulsa relay latching: 100 ms, lalu dilepas (tidak ada daya terus-menerus)
+void pulsaKatup(bool tutup) {
+  if (tutup &amp;&amp; !katupTutup) {
+    digitalWrite(PIN_LED_KATUP_BUKA, LOW);
+    digitalWrite(PIN_LED_KATUP_TUTUP, HIGH);
+    delay(100);
+    katupTutup = true;
+    Serial.println(&quot;[AKTUATOR] Relay KATUP-TUTUP diberi pulsa 100 ms -&gt; gas DIPUTUS&quot;);
+  } else if (!tutup &amp;&amp; katupTutup) {
+    digitalWrite(PIN_LED_KATUP_TUTUP, LOW);
+    digitalWrite(PIN_LED_KATUP_BUKA, HIGH);
+    delay(100);
+    katupTutup = false;
+    Serial.println(&quot;[AKTUATOR] Relay KATUP-BUKA diberi pulsa 100 ms -&gt; gas DIBUKA&quot;);
+  }
+}
+
+void applyState(Status s) {
+  if (s == status_) return;
+  status_ = s;
+  if (s == BAHAYA) {
+    pulsaKatup(true);
+    setKipas(true);
+    setBeacon(true);
+    latched = true;
+    Serial.println(&quot;[KEPUTUSAN] &gt;=20 % LEL pada 3 sampel berturut -&gt; BAHAYA, LATCH aktif&quot;);
+  } else if (s == WASPADA) {
+    setKipas(true);
+    setBeacon(true);
+    Serial.println(&quot;[KEPUTUSAN] &gt;=10 % LEL -&gt; WASPADA: kipas &amp; beacon ON, katup tetap terbuka&quot;);
+  } else {
+    setKipas(false);
+    setBeacon(false);
+    Serial.println(&quot;[KEPUTUSAN] Konsentrasi &lt; 5 % LEL -&gt; NORMAL&quot;);
+  }
+}
+
+/* ---------------------------------------------------------------- SENSOR -- */
+// Potensiometer menggantikan SELURUH rangkaian depan sensor (MQ-6 + pembagi
+// tegangan + ADC). Jadi 0..4095 dipetakan langsung ke 0..50 % LEL.
+// Konversi asli Rs -&gt; ppm -&gt; %LEL ada di firmware siaga_gas_esp32.ino.
+void readGas() {
+  for (uint8_t i = 0; i &lt; 3; i++) {
+    uint32_t acc = 0;
+    for (uint8_t k = 0; k &lt; 8; k++) acc += analogRead(ch[i].pin);
+    float raw = acc / 8.0f;
+    ch[i].fault = (raw &lt; 8 || raw &gt; 4090);   // &lt;8 = sensor/kabel putus (E1), &gt;4090 = hubung ke VCC
+    ch[i].lel   = ch[i].fault ? 0 : (raw / 4095.0f) * SKALA_POT;
+    ch[i].ppm   = ch[i].lel / 100.0f * LEL_PPM;
+
+    static bool faultLalu[3] = {false, false, false};
+    if (ch[i].fault != faultLalu[i]) {
+      faultLalu[i] = ch[i].fault;
+      if (ch[i].fault) { printf(&quot;[GALAT] E1 pada kanal %d (%s): sensor/pemanas putus\n&quot;, i + 1, namaKanal[i]); }
+      else             { printf(&quot;[GALAT] E1 pada kanal %d (%s) pulih\n&quot;, i + 1, namaKanal[i]); }
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- CETAK --- */
+void cetakHeader() {
+  Serial.println();
+  Serial.println(&quot;==============================================================&quot;);
+  Serial.println(&quot; SIAGA-GAS — SIMULASI WOKWI (logika = firmware asli)&quot;);
+  Serial.println(&quot; Putar potensiometer untuk menaikkan kadar gas LPG.&quot;);
+  Serial.println(&quot; T = tamper | R = reset lokal (tahan) | garis 10% = waspada&quot;);
+  Serial.println(&quot;==============================================================&quot;);
+  Serial.println(&quot; WAKTU |    TABUNG |  MANIFOLD |     DRYER | MAKS | STATUS  | KATUP | KIPAS | BEACON&quot;);
+  Serial.println(&quot;-------+-----------+-----------+-----------+------+---------+-------+-------+-------&quot;);
+}
+
+void cetakBaris() {
+  float maks = 0;
+  for (uint8_t i = 0; i &lt; 3; i++) if (ch[i].lel &gt; maks) maks = ch[i].lel;
+  bool adaFault = ch[0].fault || ch[1].fault || ch[2].fault;
+  char buf[160];
+  snprintf(buf, sizeof(buf),
+    &quot; %5lus | %7.1f%% | %7.1f%% | %7.1f%% | %4.1f | %-7s | %-5s | %-5s | %-5s&quot;,
+    (unsigned long)((millis() - tMulai) / 1000),
+    ch[0].lel, ch[1].lel, ch[2].lel, maks,
+    adaFault ? &quot;FAULT&quot; : namaStatus(status_),
+    katupTutup ? &quot;TUTUP&quot; : &quot;BUKA&quot;,
+    kipas ? &quot;ON&quot; : &quot;OFF&quot;,
+    beacon ? &quot;ON&quot; : &quot;OFF&quot;);
+  Serial.println(buf);
+}
+
+#if USE_OLED
+void oledUpdate() {
+  float maks = 0;
+  for (uint8_t i = 0; i &lt; 3; i++) if (ch[i].lel &gt; maks) maks = ch[i].lel;
+  oled.clearDisplay();
+  oled.setTextSize(1);
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setCursor(0, 0);
+  oled.print(&quot;SIAGA-GAS  &quot;);
+  oled.print(namaStatus(status_));
+  oled.setCursor(0, 12);
+  oled.print(&quot;TABUNG  &quot;); oled.print(ch[0].lel, 1); oled.print(&quot; %LEL&quot;);
+  oled.setCursor(0, 22);
+  oled.print(&quot;MANIFOLD&quot;); oled.print(&quot; &quot;); oled.print(ch[1].lel, 1); oled.print(&quot; %LEL&quot;);
+  oled.setCursor(0, 32);
+  oled.print(&quot;DRYER   &quot;); oled.print(ch[2].lel, 1); oled.print(&quot; %LEL&quot;);
+  // bar grafik terhadap 40 % LEL
+  int w = (int)(maks / 40.0f * 120.0f); if (w &gt; 120) w = 120;
+  oled.drawRect(0, 44, 120, 8, SSD1306_WHITE);
+  oled.fillRect(1, 45, w, 6, SSD1306_WHITE);
+  oled.setCursor(0, 55);
+  oled.print(&quot;KATUP &quot;); oled.print(katupTutup ? &quot;TUTUP&quot; : &quot;BUKA &quot;);
+  oled.print(&quot; KIPAS &quot;); oled.print(kipas ? &quot;ON&quot; : &quot;OFF&quot;);
+  if (latched) { oled.setCursor(96, 0); oled.print(&quot;LOCK&quot;); }
+  oled.display();
+}
+#endif
+
+/* ---------------------------------------------------------------- SETUP --- */
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  for (uint8_t i = 0; i &lt; 3; i++) pinMode(PIN_GAS[i], INPUT);
+  pinMode(PIN_TAMPER, INPUT_PULLUP);
+  pinMode(PIN_RESET,  INPUT_PULLUP);
+  pinMode(PIN_LED_KATUP_TUTUP, OUTPUT);
+  pinMode(PIN_LED_KATUP_BUKA,  OUTPUT);
+  pinMode(PIN_LED_KIPAS,       OUTPUT);
+  pinMode(PIN_BUZZER,          OUTPUT);
+
+  analogReadResolution(12);
+#ifdef ADC_11db
+  analogSetAttenuation(ADC_11db);      // ESP32 core 2.x
+#endif
+
+  // kondisi awal: gas mengalir, tidak ada alarm
+  digitalWrite(PIN_LED_KATUP_BUKA, HIGH);
+  digitalWrite(PIN_LED_KATUP_TUTUP, LOW);
+  setKipas(false);
+  setBeacon(false);
+  katupTutup = false;
+
+#if USE_DHT
+  dht.setup(PIN_DHT, DHTesp::DHT22);
+#endif
+#if USE_OLED
+  Wire.begin(21, 22);
+  if (!oled.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println(&quot;[OLED] gagal inisialisasi — cek kabel SDA/SCL&quot;);
+  }
+  oled.clearDisplay();
+  oled.setTextSize(2);
+  oled.setCursor(0, 20);
+  oled.print(&quot;SIAGA&quot;);
+  oled.setTextSize(1);
+  oled.setCursor(0, 44);
+  oled.print(&quot;GAS  •  siap memantau&quot;);
+  oled.display();
+#endif
+
+  tMulai = millis();
+  cetakHeader();
+}
+
+/* ---------------------------------------------------------------- LOOP ---- */
+void loop() {
+  uint32_t now = millis();
+
+  if (now - lastSample &gt;= SAMPLE_MS) {
+    lastSample = now;
+
+    readGas();
+
+    // ---- tamper: tombol ditekan = pintu tabung dibuka / node dilepas ----
+    bool t = (digitalRead(PIN_TAMPER) == LOW);
+    if (t != tamper) {
+      tamper = t;
+      Serial.println(t ? &quot;[TAMPER] pintu ruang tabung dibuka / node dilepas (E5)&quot;
+                       : &quot;[TAMPER] kembali normal&quot;);
+    }
+
+    // ---- dua ambang + debounce 3 sampel (sama seperti firmware) ----
+    float maks = 0;
+    for (uint8_t i = 0; i &lt; 3; i++) {
+      if (ch[i].lel &gt; maks) maks = ch[i].lel;
+      if (!ch[i].fault &amp;&amp; ch[i].lel &gt;= LEL_DANGER) ch[i].over++;
+      else ch[i].over = 0;
+    }
+    uint8_t overCount = 0;
+    for (uint8_t i = 0; i &lt; 3; i++) if (ch[i].over &gt;= DEBOUNCE_COUNT) overCount++;
+
+    if (latched) {
+      // terkunci: hanya bisa dibuka lewat reset manual di lokasi
+      if (maks &lt; LEL_CLEAR) {
+        if (belowClearSince == 0) belowClearSince = now;
+      } else {
+        belowClearSince = 0;
+      }
+      status_ = BAHAYA;
+      if (belowClearSince &amp;&amp; (now - belowClearSince) &gt; CLEAR_HOLD_MS) {
+        Serial.println(&quot;[RESET] area aman cukup lama — tahan tombol reset di lokasi...&quot;);
+        if (tombolDitahan(PIN_RESET, RESET_HOLD_MS)) {
+          latched = false;
+          belowClearSince = 0;
+          pulsaKatup(false);
+          setBeacon(false);
+          setKipas(false);
+          status_ = NORMAL;
+          Serial.println(&quot;[RESET] RESET_MANUAL diterima -&gt; katup dibuka, sistem NORMAL&quot;);
+        }
+      }
+    } else if (overCount &gt; 0) {
+      applyState(BAHAYA);
+    } else if (maks &gt;= LEL_WARN) {
+      applyState(WASPADA);
+    } else if (status_ == WASPADA &amp;&amp; maks &lt; LEL_CLEAR) {
+      applyState(NORMAL);
+    }
+
+    cetakBaris();
+#if USE_OLED
+    oledUpdate();
+#endif
+  }
+
+  // beacon: pola kedip berbeda antara waspada dan bahaya
+  if (beacon) {
+    static uint32_t lastBlink = 0;
+    uint32_t jarak = (status_ == BAHAYA) ? 150 : 600;   // bahaya = lebih cepat
+    if (millis() - lastBlink &gt; jarak) {
+      lastBlink = millis();
+      static bool nyala = false;
+      nyala = !nyala;
+      if (nyala) tone(PIN_BUZZER, status_ == BAHAYA ? 2800 : 1800);
+      else       noTone(PIN_BUZZER);
+    }
+  }
+}
+</textarea>
+</div>
+
+<div class="step"><h2><span class="n">3</span> Tempel ke tab <code>diagram.json</code></h2>
+<div class="row"><button onclick="cp('t2',this)">Salin diagram.json</button>
+<button class="sec" onclick="toggle('t2')">Lihat isi</button></div>
+<textarea id="t2" readonly spellcheck="false">{
+  &quot;version&quot;: 1,
+  &quot;author&quot;: &quot;Daffa Bagas Sukmana&quot;,
+  &quot;editor&quot;: &quot;wokwi&quot;,
+  &quot;parts&quot;: [
+    {
+      &quot;type&quot;: &quot;wokwi-esp32-devkit-v1&quot;,
+      &quot;id&quot;: &quot;esp&quot;,
+      &quot;top&quot;: 0,
+      &quot;left&quot;: 0,
+      &quot;attrs&quot;: {}
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-potentiometer&quot;,
+      &quot;id&quot;: &quot;pot1&quot;,
+      &quot;top&quot;: -300,
+      &quot;left&quot;: -230,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;120&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-potentiometer&quot;,
+      &quot;id&quot;: &quot;pot2&quot;,
+      &quot;top&quot;: -300,
+      &quot;left&quot;: -60,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;120&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-potentiometer&quot;,
+      &quot;id&quot;: &quot;pot3&quot;,
+      &quot;top&quot;: -300,
+      &quot;left&quot;: 110,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;120&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-dht22&quot;,
+      &quot;id&quot;: &quot;dht&quot;,
+      &quot;top&quot;: -300,
+      &quot;left&quot;: 300,
+      &quot;attrs&quot;: {}
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-pushbutton&quot;,
+      &quot;id&quot;: &quot;btnTamper&quot;,
+      &quot;top&quot;: 90,
+      &quot;left&quot;: -420,
+      &quot;attrs&quot;: {
+        &quot;color&quot;: &quot;blue&quot;,
+        &quot;label&quot;: &quot;TAMPER (T)&quot;,
+        &quot;key&quot;: &quot;T&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-pushbutton&quot;,
+      &quot;id&quot;: &quot;btnReset&quot;,
+      &quot;top&quot;: 210,
+      &quot;left&quot;: -420,
+      &quot;attrs&quot;: {
+        &quot;color&quot;: &quot;red&quot;,
+        &quot;label&quot;: &quot;RESET (R)&quot;,
+        &quot;key&quot;: &quot;R&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-led&quot;,
+      &quot;id&quot;: &quot;ledTutup&quot;,
+      &quot;top&quot;: -230,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;color&quot;: &quot;red&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-resistor&quot;,
+      &quot;id&quot;: &quot;r1&quot;,
+      &quot;top&quot;: -160,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;220&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-led&quot;,
+      &quot;id&quot;: &quot;ledBuka&quot;,
+      &quot;top&quot;: -100,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;color&quot;: &quot;green&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-resistor&quot;,
+      &quot;id&quot;: &quot;r2&quot;,
+      &quot;top&quot;: -30,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;220&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-led&quot;,
+      &quot;id&quot;: &quot;ledKipas&quot;,
+      &quot;top&quot;: 40,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;color&quot;: &quot;blue&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-resistor&quot;,
+      &quot;id&quot;: &quot;r3&quot;,
+      &quot;top&quot;: 110,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;value&quot;: &quot;220&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;wokwi-buzzer&quot;,
+      &quot;id&quot;: &quot;bz&quot;,
+      &quot;top&quot;: 200,
+      &quot;left&quot;: 470,
+      &quot;attrs&quot;: {
+        &quot;volume&quot;: &quot;0.6&quot;
+      }
+    },
+    {
+      &quot;type&quot;: &quot;board-ssd1306&quot;,
+      &quot;id&quot;: &quot;oled&quot;,
+      &quot;top&quot;: 330,
+      &quot;left&quot;: -150,
+      &quot;attrs&quot;: {}
+    }
+  ],
+  &quot;connections&quot;: [
+    [
+      &quot;pot1:VCC&quot;,
+      &quot;esp:3V3&quot;,
+      &quot;red&quot;,
+      []
+    ],
+    [
+      &quot;pot1:GND&quot;,
+      &quot;esp:GND.1&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;pot1:SIG&quot;,
+      &quot;esp:D34&quot;,
+      &quot;green&quot;,
+      []
+    ],
+    [
+      &quot;pot2:VCC&quot;,
+      &quot;esp:3V3&quot;,
+      &quot;red&quot;,
+      []
+    ],
+    [
+      &quot;pot2:GND&quot;,
+      &quot;esp:GND.1&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;pot2:SIG&quot;,
+      &quot;esp:D35&quot;,
+      &quot;green&quot;,
+      []
+    ],
+    [
+      &quot;pot3:VCC&quot;,
+      &quot;esp:3V3&quot;,
+      &quot;red&quot;,
+      []
+    ],
+    [
+      &quot;pot3:GND&quot;,
+      &quot;esp:GND.1&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;pot3:SIG&quot;,
+      &quot;esp:D32&quot;,
+      &quot;green&quot;,
+      []
+    ],
+    [
+      &quot;dht:VCC&quot;,
+      &quot;esp:3V3&quot;,
+      &quot;red&quot;,
+      []
+    ],
+    [
+      &quot;dht:GND&quot;,
+      &quot;esp:GND.1&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;dht:SDA&quot;,
+      &quot;esp:D4&quot;,
+      &quot;blue&quot;,
+      []
+    ],
+    [
+      &quot;btnTamper:1.l&quot;,
+      &quot;esp:D13&quot;,
+      &quot;green&quot;,
+      []
+    ],
+    [
+      &quot;btnTamper:2.l&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;btnReset:1.l&quot;,
+      &quot;esp:D15&quot;,
+      &quot;green&quot;,
+      []
+    ],
+    [
+      &quot;btnReset:2.l&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;esp:D25&quot;,
+      &quot;r1:1&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;r1:2&quot;,
+      &quot;ledTutup:A&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;ledTutup:C&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;esp:D26&quot;,
+      &quot;r2:1&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;r2:2&quot;,
+      &quot;ledBuka:A&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;ledBuka:C&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;esp:D27&quot;,
+      &quot;r3:1&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;r3:2&quot;,
+      &quot;ledKipas:A&quot;,
+      &quot;orange&quot;,
+      []
+    ],
+    [
+      &quot;ledKipas:C&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;esp:D33&quot;,
+      &quot;bz:2&quot;,
+      &quot;purple&quot;,
+      []
+    ],
+    [
+      &quot;bz:1&quot;,
+      &quot;esp:GND.2&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;oled:VCC&quot;,
+      &quot;esp:3V3&quot;,
+      &quot;red&quot;,
+      []
+    ],
+    [
+      &quot;oled:GND&quot;,
+      &quot;esp:GND.1&quot;,
+      &quot;black&quot;,
+      []
+    ],
+    [
+      &quot;oled:SDA&quot;,
+      &quot;esp:D21&quot;,
+      &quot;blue&quot;,
+      []
+    ],
+    [
+      &quot;oled:SCL&quot;,
+      &quot;esp:D22&quot;,
+      &quot;yellow&quot;,
+      []
+    ]
+  ],
+  &quot;dependencies&quot;: {}
+}</textarea>
+</div>
+
+<div class="step"><h2><span class="n">4</span> Library Manager — tambahkan 3 baris ini</h2>
+<div class="row"><button onclick="cp('t3',this)">Salin daftar library</button></div>
+<textarea id="t3" readonly spellcheck="false"># Library yang dipasang otomatis oleh Wokwi saat simulasi dijalankan.
+# sketch.ino hanya benar-benar memakai dua baris pertama saat USE_OLED = 1.
+Adafruit GFX Library
+Adafruit SSD1306
+Adafruit BusIO
+
+# Hanya diperlukan bila USE_DHT diubah menjadi 1 (docs Wokwi: untuk ESP32
+# gunakan library ini, bukan &quot;DHT sensor library&quot; biasa).
+DHT sensor library for ESPx
+</textarea>
+<div style="font-size:13px;color:var(--mut);margin-top:8px">Klik ikon buku (Library Manager) di Wokwi, ketik nama library satu per satu, tekan <b>Add</b>.</div>
+</div>
+
+<div class="step"><h2><span class="n">5</span> Klik ▶ Run</h2>
+<div style="font-size:13.5px">Putar <b>pot1</b> (ruang tabung) → <span class="warn">WASPADA</span> di ±14 % LEL &nbsp;·&nbsp;
+naikkan ke ±24 % → <span style="color:#ff9b9e">BAHAYA</span> + katup TUTUP + LATCH &nbsp;·&nbsp;
+turunkan, lalu tahan tombol <b>R</b> → reset diterima.<br>
+Tombol <b>T</b> = tamper. Serial Monitor menampilkan tabel pembacaan.</div>
+</div>
+
+<div class="step"><h2>Kalau ada yang gagal</h2>
+<div style="font-size:13.5px">Kalau library OLED gagal dipasang: buka <code>sketch.ino</code>, ubah baris paling atas
+<code>#define USE_OLED 1</code> menjadi <code>0</code>. Simulasi tetap jalan lewat Serial Monitor.</div>
+</div>
+
+<script>
+function cp(id, btn){
+  const t=document.getElementById(id); t.removeAttribute('readonly'); t.select(); t.setSelectionRange(0, t.value.length);
+  let ok=false;
+  try { ok=document.execCommand('copy'); } catch(e){}
+  if(!ok && navigator.clipboard){ navigator.clipboard.writeText(t.value).then(()=>{btn.textContent='✓ Tersalin';}); }
+  else { btn.textContent='✓ Tersalin'; }
+  t.setAttribute('readonly','');
+  setTimeout(()=>{ btn.textContent = btn.textContent.replace('✓ Tersalin','Salin lagi'); }, 2200);
+}
+function toggle(id){ const t=document.getElementById(id); t.style.height = (t.style.height==='420px'?'88px':'420px'); }
+</script>
+</div></body></html>
