@@ -122,6 +122,28 @@ tabel pin, dan alasan potensiometer dipakai langsung sebagai % LEL ada di
 > Catatan jujur: Wokwi tidak punya jaringan keluar, jadi bagian Wi-Fi/MQTT tidak
 > disimulasikan — di firmware asli bagian itu yang mengirim data ke dashboard.
 
+## 4b. Status verifikasi build
+
+| Yang diuji | Hasil |
+|---|---|
+| `wokwi/sketch.ino` — ESP32 core 4.0.0, OLED aktif | ✅ **348 KB (26 % flash)**, 25 KB RAM |
+| `wokwi/sketch.ino` — `USE_OLED 0` | ✅ 312 KB (23 % flash) |
+| `firmware/siaga_gas_esp32.ino` — ESP32 core 4.0.0 | ✅ **1.131 KB (86 % flash)**, 50 KB RAM |
+| Logika (4 skenario) tanpa hardware | ✅ lihat `wokwi/uji_logika_hasil.txt` |
+
+Perbaikan yang perlu diketahui (sudah diterapkan di repo):
+
+1. **`esp_task_wdt_init()` berubah di ESP32 core 4.x** — sekarang memakai struct
+   `esp_task_wdt_config_t`, bukan `(timeout, panic)`. Kode dibungkus `#if ESP_ARDUINO_VERSION_MAJOR >= 4`
+   sehingga **kompatibel dengan core 2.x, 3.x, dan 4.x**.
+2. **`publishEvent()` mendeklarasikan nilai default dua kali** (prototipe + definisi) — pada toolchain baru
+   ini error `default argument given`. Default kini hanya di prototipe.
+
+Catatan penting: firmware memakai **86 % ruang flash** pada skema partisi default. Kalau nanti menambah fitur,
+ganti ke partisi `Huge APP` (3 MB) di Arduino IDE → *Tools → Partition Scheme*.
+
+ArduinoJson **v6 maupun v7** dapat dipakai (kode memakai API `StaticJsonDocument` yang masih tersedia di v7).
+
 ## 5. Topik MQTT
 
 Prefix default: `siaga-gas/<DEVICE_ID>` (contoh `siaga-gas/siaga-gas-outlet01`).

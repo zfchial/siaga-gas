@@ -308,7 +308,7 @@ const char* worstChannel() {
 // ============================== MQTT ========================================
 String topic(const char* suffix) { return String(TOPIC_PREFIX) + "/" + suffix; }
 
-void publishEvent(const char* type, const char* detail = nullptr) {
+void publishEvent(const char* type, const char* detail) {
   StaticJsonDocument<256> d;
   d["ts"]     = (uint32_t)(millis() / 1000);
   d["type"]   = type;
@@ -445,7 +445,17 @@ void setup() {
   mqtt.setBufferSize(768);
   mqttConnect();
 
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
+  // ESP32 core 4.x: konfigurasi watchdog memakai struct
+  esp_task_wdt_config_t wdtCfg = {};
+  wdtCfg.timeout_ms     = 60000;
+  wdtCfg.idle_core_mask = 0;
+  wdtCfg.trigger_panic  = true;
+  esp_task_wdt_init(&wdtCfg);
+#else
+  // ESP32 core 2.x / 3.x
   esp_task_wdt_init(60, true);
+#endif
   esp_task_wdt_add(NULL);
 
   state = ST_NORMAL;
