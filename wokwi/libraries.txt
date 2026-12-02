@@ -1,0 +1,9 @@
+# Library yang dipasang otomatis oleh Wokwi saat simulasi dijalankan.
+# sketch.ino hanya benar-benar memakai dua baris pertama saat USE_OLED = 1.
+Adafruit GFX Library
+Adafruit SSD1306
+Adafruit BusIO
+
+# Hanya diperlukan bila USE_DHT diubah menjadi 1 (docs Wokwi: untuk ESP32
+# gunakan library ini, bukan "DHT sensor library" biasa).
+DHT sensor library for ESPx

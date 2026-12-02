@@ -19,7 +19,7 @@ Studi kasus: laundry swalayan 24 jam di Ruko Pemda II No. 9, Jl. Suprapto No. 17
 | `index.html` | **Dashboard monitoring** (satu berkas, tanpa build step). Bisa dibuka langsung, punya **mode simulasi** sehingga bisa dipakai tanpa hardware. |
 | `firmware/siaga_gas_esp32.ino` | Firmware ESP32-WROOM-32: 3 kanal MQ-6, DHT22, tamper switch, dua ambang %LEL, katup latching, kipas, beacon, MQTT/TLS, heartbeat, log LittleFS. |
 | `firmware/platformio.ini` | Konfigurasi build PlatformIO (opsional, kalau tidak memakai Arduino IDE). |
-| `firmware/wokwi/diagram.json` | Rangkaian simulasi **Wokwi online** (ESP32 + 3 potensiometer sebagai pengganti MQ-6 + DHT22 + tombol + 4 LED). |
+| `wokwi/` | **Simulasi lengkap siap jalan**: `sketch.ino` (logika sama dengan firmware, tanpa Wi-Fi), `diagram.json`, `libraries.txt`, OLED, tombol tamper & reset, plus `test_logika.cpp` + hasil uji otomatis. Lihat `wokwi/README.md`. |
 | `docs/DASHBOARD.md` | Cara memakai dashboard, topik MQTT, dan cara menyambung ke broker sendiri. |
 
 ---
@@ -103,19 +103,24 @@ Board: `ESP32 Dev Module`. Partition default (4 MB with SPIFFS/LittleFS) sudah c
 
 ## 4. Simulasi di Wokwi (tanpa hardware)
 
-1. Buka [wokwi.com](https://wokwi.com) → **New Project** → **ESP32**.
-2. Salin isi `firmware/siaga_gas_esp32.ino` ke tab `sketch.ino`.
-3. Buka tab `diagram.json`, ganti seluruh isinya dengan `firmware/wokwi/diagram.json`.
-4. Tambahkan library pada tab `Library Manager` Wokwi: `PubSubClient`, `DHT sensor library`, `Adafruit Unified Sensor`, `ArduinoJson`.
-5. **Run**. Putar potensiometer untuk meniru kenaikan gas:
-   - potensiometer 1 = ruang tabung, 2 = manifold, 3 = area dryer
-   - LED hijau/kuning/merah = relay katup, kipas, beacon
-   - tombol = reset lokal
+Folder `wokwi/` berisi simulasi yang **siap tempel** ke wokwi.com:
 
-> Karena Wokwi tidak punya MQTT keluar, firmware tetap berjalan dengan `mqtt.connect()` gagal → status `E4`.
-> Untuk demo dashboard, pakai **mode simulasi** di halaman dashboard.
+1. <https://wokwi.com> → **New Project** → **ESP32**
+2. Tempel isi `wokwi/sketch.ino` ke tab `sketch.ino`
+3. Tempel isi `wokwi/diagram.json` ke tab `diagram.json`
+4. Tambahkan library dari `wokwi/libraries.txt` (Adafruit GFX + SSD1306)
+5. **Run** — putar potensiometer untuk meniru kenaikan gas
 
----
+Yang disimulasikan: 3 kanal gas (potensiometer), OLED, LED untuk relay katup tutup/buka,
+kipas, beacon/buzzer, tombol tamper (T) dan tombol reset lokal (R).
+
+Logika simulasi identik dengan firmware: dua ambang 10/20 % LEL, debounce 3 sampel,
+katup latching (pulsa 100 ms), latch + reset hanya di lokasi. Detail skenario demo,
+tabel pin, dan alasan potensiometer dipakai langsung sebagai % LEL ada di
+[`wokwi/README.md`](wokwi/README.md).
+
+> Catatan jujur: Wokwi tidak punya jaringan keluar, jadi bagian Wi-Fi/MQTT tidak
+> disimulasikan — di firmware asli bagian itu yang mengirim data ke dashboard.
 
 ## 5. Topik MQTT
 

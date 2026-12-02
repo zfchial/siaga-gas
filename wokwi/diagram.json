@@ -1,0 +1,329 @@
+{
+  "version": 1,
+  "author": "Daffa Bagas Sukmana",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot1",
+      "top": -300,
+      "left": -230,
+      "attrs": {
+        "value": "120"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot2",
+      "top": -300,
+      "left": -60,
+      "attrs": {
+        "value": "120"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot3",
+      "top": -300,
+      "left": 110,
+      "attrs": {
+        "value": "120"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": -300,
+      "left": 300,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnTamper",
+      "top": 90,
+      "left": -420,
+      "attrs": {
+        "color": "blue",
+        "label": "TAMPER (T)",
+        "key": "T"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnReset",
+      "top": 210,
+      "left": -420,
+      "attrs": {
+        "color": "red",
+        "label": "RESET (R)",
+        "key": "R"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledTutup",
+      "top": -230,
+      "left": 470,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": -160,
+      "left": 470,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledBuka",
+      "top": -100,
+      "left": 470,
+      "attrs": {
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": -30,
+      "left": 470,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledKipas",
+      "top": 40,
+      "left": 470,
+      "attrs": {
+        "color": "blue"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 110,
+      "left": 470,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": 200,
+      "left": 470,
+      "attrs": {
+        "volume": "0.6"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": 330,
+      "left": -150,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "pot1:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot1:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot1:SIG",
+      "esp:D34",
+      "green",
+      []
+    ],
+    [
+      "pot2:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot2:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot2:SIG",
+      "esp:D35",
+      "green",
+      []
+    ],
+    [
+      "pot3:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot3:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot3:SIG",
+      "esp:D32",
+      "green",
+      []
+    ],
+    [
+      "dht:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "dht:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "dht:SDA",
+      "esp:D4",
+      "blue",
+      []
+    ],
+    [
+      "btnTamper:1.l",
+      "esp:D13",
+      "green",
+      []
+    ],
+    [
+      "btnTamper:2.l",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "btnReset:1.l",
+      "esp:D15",
+      "green",
+      []
+    ],
+    [
+      "btnReset:2.l",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D25",
+      "r1:1",
+      "orange",
+      []
+    ],
+    [
+      "r1:2",
+      "ledTutup:A",
+      "orange",
+      []
+    ],
+    [
+      "ledTutup:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D26",
+      "r2:1",
+      "orange",
+      []
+    ],
+    [
+      "r2:2",
+      "ledBuka:A",
+      "orange",
+      []
+    ],
+    [
+      "ledBuka:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D27",
+      "r3:1",
+      "orange",
+      []
+    ],
+    [
+      "r3:2",
+      "ledKipas:A",
+      "orange",
+      []
+    ],
+    [
+      "ledKipas:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:D33",
+      "bz:2",
+      "purple",
+      []
+    ],
+    [
+      "bz:1",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "oled:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "oled:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "oled:SDA",
+      "esp:D21",
+      "blue",
+      []
+    ],
+    [
+      "oled:SCL",
+      "esp:D22",
+      "yellow",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,53 @@
+
+==============================================================
+ SIAGA-GAS — SIMULASI WOKWI (logika = firmware asli)
+ Putar potensiometer untuk menaikkan kadar gas LPG.
+ T = tamper | R = reset lokal (tahan) | garis 10% = waspada
+==============================================================
+ WAKTU |    TABUNG |  MANIFOLD |     DRYER | MAKS | STATUS  | KATUP | KIPAS | BEACON
+-------+-----------+-----------+-----------+------+---------+-------+-------+-------
+
+########## FASE 1: udara bersih (1,5 % LEL) ##########
+     1s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+     3s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+     5s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+     7s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+
+########## FASE 2: kebocoran kecil 14 % LEL ##########
+[KEPUTUSAN] >=10 % LEL -> WASPADA: kipas & beacon ON, katup tetap terbuka
+     9s |    14.0% |    14.0% |    14.0% | 14.0 | WASPADA | BUKA  | ON    | ON   
+    11s |    14.0% |    14.0% |    14.0% | 14.0 | WASPADA | BUKA  | ON    | ON   
+    13s |    14.0% |    14.0% |    14.0% | 14.0 | WASPADA | BUKA  | ON    | ON   
+    15s |    14.0% |    14.0% |    14.0% | 14.0 | WASPADA | BUKA  | ON    | ON   
+    17s |    14.0% |    14.0% |    14.0% | 14.0 | WASPADA | BUKA  | ON    | ON   
+
+########## FASE 3: kebocoran besar 24 % LEL ##########
+    19s |    24.0% |    24.0% |    24.0% | 24.0 | WASPADA | BUKA  | ON    | ON   
+    21s |    24.0% |    24.0% |    24.0% | 24.0 | WASPADA | BUKA  | ON    | ON   
+[AKTUATOR] Relay KATUP-TUTUP diberi pulsa 100 ms -> gas DIPUTUS
+[KEPUTUSAN] >=20 % LEL pada 3 sampel berturut -> BAHAYA, LATCH aktif
+    23s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+    25s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+    27s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+    29s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+>>> katup tertutup? YA (benar)
+
+########## FASE 3b: reset saat gas masih tinggi (harus DITOLAK) ##########
+    31s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+    33s |    24.0% |    24.0% |    24.0% | 24.0 | BAHAYA  | TUTUP | ON    | ON   
+>>> katup masih tertutup? YA (benar, reset ditolak)
+
+########## FASE 4: gas hilang, lalu reset lokal ##########
+    35s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+    37s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+    39s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+    41s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+    43s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+[RESET] area aman cukup lama — tahan tombol reset di lokasi...
+    45s |     1.5% |     1.5% |     1.5% |  1.5 | BAHAYA  | TUTUP | ON    | ON   
+[RESET] area aman cukup lama — tahan tombol reset di lokasi...
+[AKTUATOR] Relay KATUP-BUKA diberi pulsa 100 ms -> gas DIBUKA
+[RESET] RESET_MANUAL diterima -> katup dibuka, sistem NORMAL
+    49s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+    49s |     1.5% |     1.5% |     1.5% |  1.5 | NORMAL  | BUKA  | OFF   | OFF  
+>>> katup terbuka kembali? YA (benar, reset diterima)
