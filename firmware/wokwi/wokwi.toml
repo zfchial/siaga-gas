@@ -1,0 +1,6 @@
+# Untuk ekstensi Wokwi di VS Code (opsional).
+# Build dulu dengan PlatformIO: pio run
+[wokwi]
+version = 1
+firmware = ".pio/build/esp32dev/firmware.bin"
+elf = ".pio/build/esp32dev/firmware.elf"

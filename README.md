@@ -1,0 +1,145 @@
+# SIAGA-GAS — Firmware & Dashboard
+
+**Sistem Deteksi Dini Kebocoran Gas LPG & Pengaman Otomatis pada Outlet Laundry**
+Proyek Individu UTS — Pengantar Rekayasa dan Desain
+Daffa Bagas Sukmana (2622023) · Teknik Komputer · Fakultas Teknologi Informasi · Institut Teknologi Batam
+
+[![Dashboard](https://img.shields.io/badge/dashboard-live-4da3ff)](https://zfchial.github.io/siaga-gas/)
+[![Firmware](https://img.shields.io/badge/firmware-ESP32-30a46c)](#firmware)
+
+---
+
+## 1. Apa isi repositori ini
+
+| Folder | Isi |
+|---|---|
+| `index.html` | **Dashboard monitoring** (satu berkas, tanpa build step). Bisa dibuka langsung, punya **mode simulasi** sehingga bisa dipakai tanpa hardware. |
+| `firmware/siaga_gas_esp32.ino` | Firmware ESP32-WROOM-32: 3 kanal MQ-6, DHT22, tamper switch, dua ambang %LEL, katup latching, kipas, beacon, MQTT/TLS, heartbeat, log LittleFS. |
+| `firmware/platformio.ini` | Konfigurasi build PlatformIO (opsional, kalau tidak memakai Arduino IDE). |
+| `firmware/wokwi/diagram.json` | Rangkaian simulasi **Wokwi online** (ESP32 + 3 potensiometer sebagai pengganti MQ-6 + DHT22 + tombol + 4 LED). |
+| `docs/DASHBOARD.md` | Cara memakai dashboard, topik MQTT, dan cara menyambung ke broker sendiri. |
+
+---
+
+## 2. Coba dashboard (tanpa hardware)
+
+Buka **[zfchial.github.io/siaga-gas](https://zfchial.github.io/siaga-gas/)**.
+
+- Halaman langsung hidup dalam **mode simulasi**: data gas dibangkitkan di browser.
+- Klik **“Bocor kecil (12 %)”** → status berubah ke **WASPADA**, kipas menyala, beacon aktif.
+- Klik **“Bocor besar (24 %)”** → setelah 3 sampel berturut, status **BAHAYA**, **katup gas ditutup** dan sistem **latch**.
+- Klik **“Simulasikan Reset Manual”** saat konsentrasi masih tinggi → **ditolak** (sesuai aturan: harus < 5 % LEL).
+  Klik **“Normal”**, tunggu konsentrasi turun, lalu reset → katup dibuka kembali.
+- Tombol **“Tamper”** meniru kondisi node dilepas / pintu ruang tabung dibuka.
+
+> Mode simulasi meniru logika firmware yang sebenarnya: debounce 3 sampel, ambang 10 % dan 20 % LEL,
+> katup latching, dan latch sampai reset manual. Jadi alur pada laporan bisa didemokan tanpa alat.
+
+---
+
+## 3. Firmware
+
+### 3.1 Rangkaian (pin)
+
+| Fungsi | GPIO | Catatan |
+|---|---|---|
+| MQ-6 #1 ruang tabung | 34 (ADC1_CH6) | AO → pembagi 10 kΩ / 20 kΩ → 0–3,3 V |
+| MQ-6 #2 manifold | 35 (ADC1_CH7) | idem |
+| MQ-6 #3 area dryer | 32 (ADC1_CH4) | idem |
+| DHT22 | 4 | pull-up 4k7 |
+| Tamper switch | 13 | kontak NC ke GND, `INPUT_PULLUP` |
+| Relay CH1 → katup (tutup) | 25 | pulsa 100 ms |
+| Relay CH2 → katup (buka) | 26 | pulsa 100 ms, polaritas dibalik |
+| Relay CH3 → kipas buang | 27 | beban 220 V lewat kontak relay |
+| Beacon/buzzer (MOSFET) | 33 | 12 V |
+| Tombol reset lokal | 0 (BOOT) | tahan 3 detik |
+| LED status | 2 | onboard |
+
+### 3.2 Library
+
+Arduino IDE → *Library Manager*:
+- **PubSubClient** (Nick O'Leary)
+- **DHT sensor library** (Adafruit) + **Adafruit Unified Sensor**
+- **ArduinoJson** (Benoit Blanchon) v6
+
+Board: `ESP32 Dev Module`. Partition default (4 MB with SPIFFS/LittleFS) sudah cukup.
+
+### 3.3 Yang harus diubah sebelum dipakai
+
+1. `WIFI_SSID`, `WIFI_PASS`
+2. `MQTT_HOST` / `MQTT_PORT` / `MQTT_USER` / `MQTT_PASS_` (default `broker.emqx.io:1883` untuk uji)
+3. `DEVICE_ID` dan `OUTLET_NAME`
+4. **Kalibrasi sensor** (bagian penting, lihat 3.4)
+
+### 3.4 Kalibrasi MQ-6 (wajib, sekali per sensor)
+
+1. Nyalakan alat di **udara bersih** (area terbuka, tanpa gas) selama **≥ 180 detik** (warm-up pemanas).
+2. Firmware mencetak `[CAL] tabung: R0 = ... ohm` ke Serial. Catat nilainya.
+3. Cocokkan dengan pengukuran **detektor gas acuan** pada uji U-01 (laporan bagian F.2). Jika deviasi > ±15 %,
+   sesuaikan `CURVE_A` dan `CURVE_B` (kurva log-log `ppm = A · (Rs/R0)^B`) sampai hasilnya cocok.
+4. Parameter `R0_FACTOR = 9.83` diambil dari datasheet MQ-6 (Rs/R0 di udara bersih). Untuk batch sensor yang
+   berbeda, nilai ini bisa digeser 8–12.
+
+> Sensor MQ-6 **tidak bersertifikat** IEC 60079-29-1. Sistem ini adalah peringatan dini + lapis pengaman kedua,
+> bukan pengganti detektor gas bersertifikat. Pernyataan ini juga ada di laporan (bagian F.6).
+
+### 3.5 Kode galat (sama dengan Tabel E.5 laporan)
+
+| Kode | Arti |
+|---|---|
+| E1 | Pemanas/kabel sensor putus (Rs di luar jangkauan) |
+| E2 | Baseline udara bersih tidak valid → perlu kalibrasi |
+| E3 | DHT22 gagal → memakai nilai terakhir |
+| E4 | Wi-Fi / broker tidak merespons (backoff 2 s → 5 menit) |
+| E5 | Tamper: pintu tabung dibuka / node dilepas |
+| E6 | Perintah tutup katup tidak terverifikasi (perlu periksa manual) |
+| E7 | Watchdog reset berulang |
+| E8 | Penyimpanan log (LittleFS) bermasalah |
+
+---
+
+## 4. Simulasi di Wokwi (tanpa hardware)
+
+1. Buka [wokwi.com](https://wokwi.com) → **New Project** → **ESP32**.
+2. Salin isi `firmware/siaga_gas_esp32.ino` ke tab `sketch.ino`.
+3. Buka tab `diagram.json`, ganti seluruh isinya dengan `firmware/wokwi/diagram.json`.
+4. Tambahkan library pada tab `Library Manager` Wokwi: `PubSubClient`, `DHT sensor library`, `Adafruit Unified Sensor`, `ArduinoJson`.
+5. **Run**. Putar potensiometer untuk meniru kenaikan gas:
+   - potensiometer 1 = ruang tabung, 2 = manifold, 3 = area dryer
+   - LED hijau/kuning/merah = relay katup, kipas, beacon
+   - tombol = reset lokal
+
+> Karena Wokwi tidak punya MQTT keluar, firmware tetap berjalan dengan `mqtt.connect()` gagal → status `E4`.
+> Untuk demo dashboard, pakai **mode simulasi** di halaman dashboard.
+
+---
+
+## 5. Topik MQTT
+
+Prefix default: `siaga-gas/<DEVICE_ID>` (contoh `siaga-gas/siaga-gas-outlet01`).
+
+| Topik | Arah | Payload |
+|---|---|---|
+| `.../telemetry` | perangkat → dashboard | `{"ts","state","latched","valve","fan","beacon","tamper","t","rh","err","rssi","uptime","ch":[{"id","ppm","lel","fault"}...]}` |
+| `.../event` | perangkat → dashboard | `{"ts","type","state","lel","ch","detail"}` |
+| `.../status` | perangkat → dashboard | `{"status":"online"}` + **LWT** `{"status":"offline"}` |
+| `.../heartbeat` | perangkat → dashboard | `{"ts","rssi","uptime","err","latched"}` tiap 5 menit |
+| `.../cmd` | dashboard → perangkat | `{"cmd":"reboot"}` — **`open_valve` sengaja ditolak** (keselamatan) |
+
+---
+
+## 6. Catatan keselamatan (jangan diubah)
+
+- **Tidak ada perintah “buka katup” dari jauh.** Reset hanya bisa di lokasi: tombol 3 detik, setelah
+  konsentrasi < 5 % LEL selama 60 detik. Membuka gas dari balik layar ponsel tanpa memeriksa sumber bocor
+  adalah cara paling mudah mengubah alat keselamatan menjadi sumber bahaya.
+- **Katup latching normally closed** → tanpa daya tetap tertutup (fail-safe).
+- **Pemasangan jalur gas wajib oleh teknisi/agen LPG**; selang existing tidak dipotong (kendala K7 di laporan).
+- Uji dengan **tabung butana kecil** (gas korek api) lewat katup mikro ke chamber, jangan pernah membuka tabung 50 kg.
+
+---
+
+## 7. Lisensi
+
+MIT — bebas dipakai untuk pembelajaran. Sitasi bila dipakai dalam laporan:
+Sukmana, D. B. (2026). *SIAGA-GAS: Sistem Deteksi Dini Kebocoran Gas LPG dan Pengaman Otomatis pada Outlet Laundry* (Proyek Individu UTS, Institut Teknologi Batam).

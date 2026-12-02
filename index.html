@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SIAGA-GAS — Dashboard Monitoring Kebocoran Gas LPG</title>
+<meta name="description" content="Dashboard monitoring SIAGA-GAS: deteksi dini kebocoran gas LPG pada outlet laundry, 3 titik sensor, dua ambang %LEL, dengan mode simulasi." />
+<style>
+  :root{
+    --bg:#080f18; --bg2:#0d1926; --card:#111f2f; --card2:#16283a;
+    --line:#22384f; --txt:#e7eef7; --muted:#8ba3bb;
+    --blue:#4da3ff; --green:#30a46c; --warn:#f5a524; --danger:#e5484d;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 15% -10%, #14304a 0%, transparent 60%),
+               radial-gradient(900px 500px at 110% 10%, #123a2f 0%, transparent 55%),
+               var(--bg);
+    color:var(--txt); font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh; padding:22px clamp(12px,3vw,34px) 40px;
+  }
+  a{color:var(--blue)}
+  .wrap{max-width:1320px;margin:0 auto}
+
+  /* ---------- header ---------- */
+  header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(150deg,#1d4e7c,#0f2a41);
+        border:1px solid #2d5b86;display:grid;place-items:center;box-shadow:var(--shadow)}
+  .logo svg{width:26px;height:26px}
+  h1{font-size:clamp(18px,2.4vw,26px);margin:0;letter-spacing:.4px}
+  .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .hdr-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;
+        background:var(--card);border:1px solid var(--line);font-size:12.5px;font-weight:600}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 0 rgba(0,0,0,0)}
+  .dot.on{background:var(--green);animation:pulse 2s infinite}
+  .dot.warn{background:var(--warn)}
+  .dot.bad{background:var(--danger);animation:pulse 1s infinite}
+  .dot.sim{background:var(--blue)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+  /* ---------- banner status ---------- */
+  .banner{display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:16px;margin-bottom:18px;
+          border:1px solid var(--line);background:linear-gradient(90deg,rgba(48,164,108,.14),rgba(17,31,47,.6));
+          transition:background .35s,border-color .35s}
+  .banner.warn{background:linear-gradient(90deg,rgba(245,165,36,.18),rgba(17,31,47,.6));border-color:#5a441c}
+  .banner.danger{background:linear-gradient(90deg,rgba(229,72,77,.22),rgba(17,31,47,.6));border-color:#5e2527}
+  .banner .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#0b1622;border:1px solid var(--line);flex:none}
+  .banner h2{margin:0;font-size:clamp(16px,2vw,21px)}
+  .banner p{margin:3px 0 0;font-size:13px;color:var(--muted)}
+  .banner .spacer{flex:1}
+  .big-lel{font-family:var(--mono);font-size:clamp(24px,3.4vw,38px);font-weight:700;letter-spacing:-1px}
+
+  /* ---------- grid ---------- */
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:16px;
+        padding:16px;box-shadow:var(--shadow)}
+  .card h3{margin:0 0 12px;font-size:13px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .col-4{grid-column:span 4}.col-6{grid-column:span 6}.col-8{grid-column:span 8}.col-12{grid-column:span 12}
+  @media(max-width:980px){.col-4,.col-6,.col-8{grid-column:span 12}}
+
+  /* ---------- channel card ---------- */
+  .ch{display:flex;gap:14px;align-items:center}
+  .gauge{position:relative;width:112px;height:112px;flex:none}
+  .gauge svg{transform:rotate(-90deg)}
+  .gauge .val{position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1.05}
+  .gauge .val b{font-family:var(--mono);font-size:22px}
+  .gauge .val span{font-size:10px;color:var(--muted);letter-spacing:1px}
+  .chmeta{flex:1;min-width:0}
+  .chmeta .nm{font-weight:700;font-size:14px;margin-bottom:2px}
+  .chmeta .ppm{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+  .zone{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:8px;font-size:11.5px;font-weight:700;letter-spacing:.4px}
+  .zA{background:rgba(48,164,108,.16);color:#5fd39b;border:1px solid #265f45}
+  .zB{background:rgba(77,163,255,.14);color:#8ac4ff;border:1px solid #2a5578}
+  .zC{background:rgba(245,165,36,.16);color:#ffc56b;border:1px solid #6b4c18}
+  .zD{background:rgba(229,72,77,.18);color:#ff9b9e;border:1px solid #6e2a2c}
+  .bar{height:7px;border-radius:6px;background:#0a1622;border:1px solid var(--line);margin-top:10px;position:relative;overflow:hidden}
+  .bar i{position:absolute;inset:0 auto 0 0;width:0;border-radius:6px;background:var(--green);transition:width .4s,background .4s}
+  .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#6f879e;opacity:.9}
+
+  /* ---------- states ---------- */
+  .states{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .st{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;background:#0b1622;border:1px solid var(--line)}
+  .st .k{font-size:11.5px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+  .st .v{font-weight:700;font-size:13.5px;margin-top:1px}
+  .st.ok{border-color:#265f45;background:rgba(48,164,108,.10)}
+  .st.no{border-color:#6e2a2c;background:rgba(229,72,77,.10)}
+  .st.wa{border-color:#6b4c18;background:rgba(245,165,36,.10)}
+
+  /* ---------- chart ---------- */
+  .chartwrap{position:relative;height:210px}
+  canvas{width:100%;height:100%;display:block}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  /* ---------- log ---------- */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.7px;text-transform:uppercase;
+     padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+  td{padding:8px 8px;border-bottom:1px solid #1a2c3f;font-family:var(--mono);font-size:12px;vertical-align:top;line-height:1.5}
+  td.t{color:var(--muted);white-space:nowrap}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.3px}
+  .tag.d{background:rgba(229,72,77,.18);color:#ff9b9e}
+  .tag.w{background:rgba(245,165,36,.18);color:#ffc56b}
+  .tag.i{background:rgba(77,163,255,.16);color:#8ac4ff}
+  .tag.g{background:rgba(48,164,108,.16);color:#5fd39b}
+  .scroll{max-height:320px;overflow:auto;padding-bottom:6px;
+          -webkit-mask-image:linear-gradient(to bottom,#000 92%,transparent);mask-image:linear-gradient(to bottom,#000 92%,transparent)}
+
+  /* ---------- controls ---------- */
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;padding:9px 13px;border-radius:10px;
+         background:#17304a;color:var(--txt);border:1px solid #2b4f73;transition:.15s}
+  button:hover{background:#1d3d5d}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#04121f}
+  button.danger{background:rgba(229,72,77,.15);border-color:#8a3538;color:#ff9b9e}
+  button.ghost{background:transparent}
+  input[type=text],input[type=number]{font:inherit;font-size:12.5px;padding:8px 10px;border-radius:9px;background:#0b1622;
+        border:1px solid var(--line);color:var(--txt);width:100%}
+  label.lb{display:block;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin:0 0 5px}
+  .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  input[type=range]{width:100%;accent-color:var(--blue)}
+  .simrow{display:grid;grid-template-columns:96px 1fr 54px;gap:10px;align-items:center;margin-bottom:8px}
+  .simrow span{font-size:12px;color:var(--muted)}
+  .simrow b{font-family:var(--mono);font-size:12px;text-align:right}
+  .note{font-size:11.5px;color:var(--muted);line-height:1.55}
+  .kbd{font-family:var(--mono);background:#0b1622;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:11px}
+  footer{margin-top:22px;color:var(--muted);font-size:11.5px;text-align:center;line-height:1.7}
+  .flash{animation:flash .9s ease-out 2}
+  @keyframes flash{0%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}100%{box-shadow:0 0 0 26px transparent}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#8ac4ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2c3 4.5 6 7.2 6 11a6 6 0 1 1-12 0c0-3.8 3-6.5 6-11z"/>
+          <path d="M12 17.5a3.5 3.5 0 0 1-3.5-3.5"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SIAGA-GAS</h1>
+        <div class="sub" id="deviceLine">Deteksi Dini Kebocoran Gas LPG &amp; Pengaman Otomatis — Outlet Laundry</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="pill"><span class="dot sim" id="modeDot"></span><span id="modeTxt">MODE SIMULASI</span></div>
+      <div class="pill"><span class="dot" id="linkDot"></span><span id="linkTxt">MQTT belum terhubung</span></div>
+      <div class="pill" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <div class="ico" id="bannerIco">✓</div>
+    <div>
+      <h2 id="bannerTitle">AREA AMAN</h2>
+      <p id="bannerSub">Tidak ada kebocoran terdeteksi. Sistem memantau 24 jam.</p>
+    </div>
+    <div class="spacer"></div>
+    <div style="text-align:right">
+      <div class="big-lel" id="maxLel">0,0<span style="font-size:14px;color:var(--muted)"> % LEL</span></div>
+      <div class="note" id="maxLelCh">konsentrasi tertinggi</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- 3 kanal -->
+    <div class="card col-4" id="card0"></div>
+    <div class="card col-4" id="card1"></div>
+    <div class="card col-4" id="card2"></div>
+
+    <!-- grafik -->
+    <div class="card col-8">
+      <h3>Riwayat Konsentrasi Gas (2 menit terakhir)</h3>
+      <div class="chartwrap"><canvas id="chart"></canvas></div>
+      <div class="legend">
+        <span><i style="background:#4da3ff"></i>Ruang tabung</span>
+        <span><i style="background:#30a46c"></i>Manifold</span>
+        <span><i style="background:#a78bfa"></i>Area dryer</span>
+        <span><i style="background:#f5a524"></i>Ambang waspada 10 % LEL</span>
+        <span><i style="background:#e5484d"></i>Ambang bahaya 20 % LEL</span>
+      </div>
+    </div>
+
+    <!-- status aktuator -->
+    <div class="card col-4">
+      <h3>Status Pengaman</h3>
+      <div class="states">
+        <div class="st" id="stValve"><div><div class="k">Katup gas</div><div class="v" id="vValve">—</div></div></div>
+        <div class="st" id="stFan"><div><div class="k">Kipas buang</div><div class="v" id="vFan">—</div></div></div>
+        <div class="st" id="stBeacon"><div><div class="k">Beacon / buzzer</div><div class="v" id="vBeacon">—</div></div></div>
+        <div class="st" id="stTamper"><div><div class="k">Tamper</div><div class="v" id="vTamper">—</div></div></div>
+      </div>
+      <div class="note" style="margin-top:10px;font-family:var(--mono);font-size:11px" id="devInfo">RSSI — · uptime — · galat 0x00</div>
+      <div class="note" style="margin-top:12px" id="latchNote">
+        <b>Latch aktif:</b> katup tetap tertutup sampai direset manual di lokasi (<span class="kbd">tombol 3 s</span> setelah &lt; 5 % LEL selama 60 s).
+      </div>
+      <button class="danger" style="margin-top:12px;width:100%" id="btnReset" title="Hanya simulasi: di perangkat nyata reset hanya bisa di lokasi">Simulasikan Reset Manual</button>
+    </div>
+
+    <!-- log kejadian -->
+    <div class="card col-8">
+      <h3>Log Kejadian</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Waktu</th><th>Kejadian</th><th>Titik</th><th>% LEL</th><th>Keterangan</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- simulasi + koneksi -->
+    <div class="card col-4">
+      <h3>Panel Simulasi</h3>
+      <div class="row" style="margin-bottom:12px">
+        <button id="scNormal" class="primary">Normal</button>
+        <button id="scWarn">Bocor kecil (12 %)</button>
+        <button id="scDanger" class="danger">Bocor besar (24 %)</button>
+        <button id="scTamper" class="ghost">Tamper</button>
+      </div>
+      <div id="sliders"></div>
+      <div class="note" style="margin-top:10px">
+        Mode simulasi meniru logika firmware: debounce 3 sampel, ambang 10 % dan 20 % LEL, katup latching, dan latch sampai reset.
+      </div>
+
+      <h3 style="margin-top:18px">Koneksi MQTT (opsional)</h3>
+      <div class="fields">
+        <div><label class="lb">Broker (WSS)</label><input type="text" id="broker" value="wss://broker.emqx.io:8084/mqtt"></div>
+        <div><label class="lb">Topik prefix</label><input type="text" id="prefix" value="siaga-gas/siaga-gas-outlet01"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="btnConnect">Hubungkan</button>
+        <button class="ghost" id="btnDisconnect">Putuskan</button>
+      </div>
+      <div class="note" style="margin-top:8px" id="mqttNote">
+        Sambungkan ke broker yang sama dengan firmware (<code>broker.emqx.io</code>) untuk melihat data perangkat asli.
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    SIAGA-GAS · Daffa Bagas Sukmana (2622023) · Teknik Komputer, Fakultas Teknologi Informasi — Institut Teknologi Batam<br>
+    Dua ambang: 10 % LEL (≈1.800 ppm) dan 20 % LEL (≈3.600 ppm) · LEL LPG 1,8 % vol · Acuan NFPA 58, IEC 60079-29-1
+  </footer>
+</div>
+
+<script>
+/* ============================================================================
+   SIAGA-GAS dashboard — vanilla JS, tanpa build step.
+   Dua sumber data:
+     1) MODE SIMULASI (default): meniru logika firmware, bisa dipakai tanpa alat.
+     2) MQTT over WebSocket: terima telemetry/event dari ESP32 (atau simulator).
+   ========================================================================== */
+
+const CH = [
+  { id:'tabung',   name:'Ruang tabung LPG',  color:'#4da3ff', lel:0, ppm:0, fault:false },
+  { id:'manifold', name:'Manifold ke dryer', color:'#30a46c', lel:0, ppm:0, fault:false },
+  { id:'dryer',    name:'Area dryer',        color:'#a78bfa', lel:0, ppm:0, fault:false }
+];
+const TH = { warn:10, danger:20, clear:5 };
+const LEL_PPM = 18000;
+
+const S = {
+  mode:'sim',            // 'sim' | 'mqtt'
+  state:'normal',        // normal | waspada | bahaya
+  latched:false,
+  valve:'closed',        // closed = gas ditutup? default: katup terbuka saat normal
+  fan:false,
+  beacon:false,
+  tamper:false,
+  belowClearSince:0,
+  over:[0,0,0],
+  hist:[],               // {t, a, b, c}
+  events:[],
+  lastMsg:0,
+  mqtt:null,
+  target:[0,0,0],        // target %LEL simulasi per kanal
+  noise:[0,0,0]
+};
+
+/* ---------------------------------------------------------------- util */
+const $ = s => document.querySelector(s);
+const fmt = (n,d=1) => Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+const clock = () => new Date().toLocaleTimeString('id-ID',{hour12:false});
+const nowMs = () => Date.now();
+
+function zoneOf(lel){
+  if (lel >= TH.danger) return {k:'D',t:'ZONA D'};
+  if (lel >= TH.warn)   return {k:'C',t:'ZONA C'};
+  if (lel >= 2.8)       return {k:'B',t:'ZONA B'};
+  return {k:'A',t:'ZONA A'};
+}
+
+function logEvent(type, detail, chId='-', lel=null){
+  const t = clock();
+  S.events.unshift({ t, type, chId, lel, detail });
+  if (S.events.length > 120) S.events.pop();
+  const cls = /BAHAYA|DANGER|TAMPER/i.test(type) ? 'd' : /WASPADA|WARN/i.test(type) ? 'w' : /RESET|NORMAL|ONLINE|MQTT/i.test(type) ? 'g' : 'i';
+  const row = document.createElement('tr');
+  row.innerHTML = `<td class="t">${t}</td>
+     <td><span class="tag ${cls}">${type}</span></td>
+     <td>${chId}</td>
+     <td>${lel==null?'—':fmt(lel)}</td>
+     <td style="font-family:inherit">${detail||''}</td>`;
+  const body = $('#logBody');
+  body.insertBefore(row, body.firstChild);
+  while (body.children.length > 120) body.removeChild(body.lastChild);
+}
+
+/* ---------------------------------------------------------------- kartu kanal */
+function buildCards(){
+  CH.forEach((c,i)=>{
+    const el = document.getElementById('card'+i);
+    el.innerHTML = `
+      <div class="ch">
+        <div class="gauge">
+          <svg viewBox="0 0 120 120" width="112" height="112">
+            <circle cx="60" cy="60" r="48" fill="none" stroke="#16283a" stroke-width="11"/>
+            <circle id="arc${i}" cx="60" cy="60" r="48" fill="none" stroke="${c.color}"
+                    stroke-width="11" stroke-linecap="round"
+                    stroke-dasharray="301.6" stroke-dashoffset="301.6" style="transition:stroke-dashoffset .5s"/>
+          </svg>
+          <div class="val"><div><b id="lel${i}">0,0</b><br><span>% LEL</span></div></div>
+        </div>
+        <div class="chmeta">
+          <div class="nm">${c.name}</div>
+          <div class="ppm"><span id="ppm${i}">0</span> ppm · <span id="rasio${i}">0</span> % LEL</div>
+          <span class="zone zA" id="zone${i}">ZONA A</span>
+          <div class="bar"><i id="bar${i}"></i><u style="left:${TH.warn/40*100}%"></u><u style="left:${TH.danger/40*100}%"></u></div>
+        </div>
+      </div>`;
+  });
+}
+
+function renderChannels(){
+  const maxScale = 40; // skala gauge 0..40 %LEL (2x ambang bahaya)
+  CH.forEach((c,i)=>{
+    const lel = Math.max(0, c.lel);
+    document.getElementById('lel'+i).textContent = fmt(lel,1);
+    document.getElementById('ppm'+i).textContent = Math.round(c.ppm).toLocaleString('id-ID');
+    document.getElementById('rasio'+i).textContent = fmt(lel,1);
+    const frac = Math.min(1, lel/maxScale);
+    const arc = document.getElementById('arc'+i);
+    arc.style.strokeDashoffset = (301.6*(1-frac)).toFixed(1);
+    arc.style.stroke = lel>=TH.danger ? '#e5484d' : lel>=TH.warn ? '#f5a524' : c.color;
+    const z = zoneOf(lel);
+    const zEl = document.getElementById('zone'+i);
+    zEl.className = 'zone z'+z.k; zEl.textContent = z.t + (c.fault ? ' · FAULT' : '');
+    const bar = document.getElementById('bar'+i);
+    bar.style.width = Math.min(100, lel/maxScale*100)+'%';
+    bar.style.background = lel>=TH.danger ? '#e5484d' : lel>=TH.warn ? '#f5a524' : '#30a46c';
+  });
+  // header
+  let worst = 0, worstCh = '-';
+  CH.forEach(c=>{ if (c.lel>worst){ worst=c.lel; worstCh=c.name; } });
+  $('#maxLel').innerHTML = fmt(worst,1) + '<span style="font-size:14px;color:var(--muted)"> % LEL</span>';
+  $('#maxLelCh').textContent = worst>0 ? 'tertinggi: '+worstCh : 'konsentrasi tertinggi';
+}
+
+/* ---------------------------------------------------------------- status sistem */
+function renderSystem(){
+  const banner = $('#banner');
+  const danger = S.state==='bahaya', warn = S.state==='waspada';
+  banner.className = 'banner' + (danger?' danger':warn?' warn':'');
+  $('#bannerTitle').textContent = danger ? 'BAHAYA — KATUP GAS DITUTUP'
+                         : warn ? 'WASPADA — ADA KEBOCORAN TERDETEKSI' : 'AREA AMAN';
+  $('#bannerSub').textContent = danger
+    ? (S.latched ? 'Kondisi terkunci (latch). Ventilasi aktif. Reset hanya bisa manual di lokasi.'
+                 : 'Konsentrasi melewati 20 % LEL. Ventilasi aktif dan aliran gas diputus.')
+    : warn ? 'Konsentrasi melewati 10 % LEL. Kipas buang dinyalakan, alarm berbunyi.'
+           : 'Tidak ada kebocoran terdeteksi. Sistem memantau 24 jam.';
+  $('#bannerIco').textContent = danger ? '⚠' : warn ? '!' : '✓';
+  $('#bannerIco').style.color = danger ? '#ff9b9e' : warn ? '#ffc56b' : '#5fd39b';
+
+  const v = (id, ok, text, cls) => {
+    const el = $(id); el.className = 'st ' + (cls||(ok?'ok':'no'));
+    el.querySelector('.v').textContent = text;
+  };
+  // valve: 'open' = gas mengalir (aman), 'closed' = gas diputus
+  v('#stValve', S.valve!=='closed', S.valve==='closed'?'TERTUTUP':'TERBUKA', S.valve==='closed'?'no':'ok');
+  v('#stFan', S.fan, S.fan?'MENYALA':'MATI', S.fan?'wa':'');
+  v('#stBeacon', S.beacon, S.beacon?'AKTIF':'MATI', S.beacon?'wa':'');
+  v('#stTamper', !S.tamper, S.tamper?'TERDETEKSI':'NORMAL', S.tamper?'no':'ok');
+
+  $('#latchNote').style.display = S.latched ? 'block' : 'none';
+
+  if (danger && !banner.dataset.flashed){ banner.classList.add('flash'); banner.dataset.flashed='1';
+    setTimeout(()=>{banner.classList.remove('flash'); banner.dataset.flashed='';},1800); }
+}
+
+/* ---------------------------------------------------------------- grafik */
+const chart = $('#chart');
+function drawChart(){
+  const dpr = window.devicePixelRatio||1;
+  const r = chart.getBoundingClientRect();
+  if (chart.width !== r.width*dpr || chart.height !== r.height*dpr){
+    chart.width = r.width*dpr; chart.height = r.height*dpr;
+  }
+  const ctx = chart.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W = r.width, H = r.height, pad = {l:34,r:8,t:10,b:20};
+  ctx.clearRect(0,0,W,H);
+
+  const maxY = 40;
+  const y = v => pad.t + (H-pad.t-pad.b) * (1 - Math.min(v,maxY)/maxY);
+  const x = i => pad.l + (W-pad.l-pad.r) * (i/Math.max(1,S.hist.length-1));
+
+  // grid + label
+  ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = '#6f879e'; ctx.textAlign='right';
+  [0,10,20,30,40].forEach(v=>{
+    const yy = y(v);
+    ctx.strokeStyle = v===0?'#22384f':'#17293b'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(pad.l,yy); ctx.lineTo(W-pad.r,yy); ctx.stroke();
+    ctx.fillText(v+'%', pad.l-6, yy+3);
+  });
+  // ambang
+  [[TH.warn,'#f5a524'],[TH.danger,'#e5484d']].forEach(([v,c])=>{
+    ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle=c; ctx.globalAlpha=.75;
+    ctx.beginPath(); ctx.moveTo(pad.l,y(v)); ctx.lineTo(W-pad.r,y(v)); ctx.stroke(); ctx.restore();
+  });
+  // garis data
+  const keys = ['a','b','c'], cols = ['#4da3ff','#30a46c','#a78bfa'];
+  keys.forEach((k,ci)=>{
+    if (S.hist.length<2) return;
+    ctx.beginPath(); ctx.strokeStyle=cols[ci]; ctx.lineWidth=1.9; ctx.lineJoin='round';
+    S.hist.forEach((p,i)=>{ const xx=x(i), yy=y(p[k]); i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy); });
+    ctx.stroke();
+  });
+  if (S.hist.length){
+    const last = S.hist[S.hist.length-1];
+    keys.forEach((k,ci)=>{
+      const xx = x(S.hist.length-1), yy = y(last[k]);
+      ctx.fillStyle = cols[ci]; ctx.beginPath(); ctx.arc(xx,yy,2.6,0,7); ctx.fill();
+    });
+  }
+}
+
+/* ---------------------------------------------------------------- state machine */
+function stepMachine(){
+  // debounce 3 sampel + logika dua ambang (mirror firmware)
+  let overCount = 0;
+  CH.forEach((c,i)=>{
+    if (c.lel >= TH.danger) S.over[i]++; else S.over[i]=0;
+    if (S.over[i] >= 3) overCount++;
+  });
+  const maxLel = Math.max(...CH.map(c=>c.lel));
+
+  if (S.latched){
+    S.state = 'bahaya';
+    if (maxLel < TH.clear){ if (!S.belowClearSince) S.belowClearSince = nowMs(); }
+    else S.belowClearSince = 0;
+    return;
+  }
+  if (overCount > 0){
+    if (S.state!=='bahaya'){
+      S.state='bahaya'; S.latched=true; S.valve='closed'; S.fan=true; S.beacon=true;
+      const w = CH.reduce((a,c)=>c.lel>a.lel?c:a,CH[0]);
+      logEvent('ALARM_BAHAYA','≥20 % LEL pada 3 sampel berturut — katup gas ditutup otomatis', w.name, w.lel);
+    }
+  } else if (maxLel >= TH.warn){
+    if (S.state!=='waspada' && S.state!=='bahaya'){
+      S.state='waspada'; S.fan=true; S.beacon=true;
+      const w = CH.reduce((a,c)=>c.lel>a.lel?c:a,CH[0]);
+      logEvent('ALARM_WASPADA','≥10 % LEL — kipas buang dinyalakan, alarm lokal aktif', w.name, w.lel);
+    }
+  } else {
+    if (S.state==='waspada' && maxLel < TH.clear){
+      S.state='normal'; S.fan=false; S.beacon=false;
+      logEvent('PULIH','Konsentrasi turun di bawah 5 % LEL — sistem kembali normal');
+    } else if (S.state==='normal'){
+      if (S.valve==='unknown') S.valve='open';
+      S.beacon=false;
+      if (maxLel < TH.clear) S.fan=false;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- SIMULASI */
+let simTimer=null;
+function startSim(){
+  stopSim(); S.mode='sim'; setModeUI();
+  simTimer = setInterval(()=>{
+    const t = nowMs();
+    CH.forEach((c,i)=>{
+      // menuju target + noise + sedikit drift bila target 0
+      const noise = (Math.random()-0.5) * 0.5;
+      S.noise[i] = S.noise[i]*0.7 + noise*0.3;
+      const target = S.target[i];
+      c.lel += (target - c.lel) * 0.18 + S.noise[i];
+      if (c.lel < 0) c.lel = 0;
+      c.ppm = Math.round(c.lel/100*LEL_PPM);
+      c.fault = false;
+    });
+    stepMachine();
+    S.hist.push({a:CH[0].lel,b:CH[1].lel,c:CH[2].lel});
+    if (S.hist.length>120) S.hist.shift();
+    renderChannels(); renderSystem(); drawChart();
+    updateSliders();
+  }, 700);
+  logEvent('SIMULASI','Mode simulasi aktif — data dibangkitkan di browser (tanpa hardware)');
+}
+function stopSim(){ if (simTimer){ clearInterval(simTimer); simTimer=null; } }
+
+function setModeUI(){
+  const sim = S.mode==='sim';
+  $('#modeTxt').textContent = sim ? 'MODE SIMULASI' : 'MODE MQTT';
+  $('#modeDot').className = 'dot ' + (sim?'sim':'on');
+}
+
+function updateSliders(){
+  CH.forEach((c,i)=>{
+    const el = document.getElementById('sl'+i);
+    if (el && document.activeElement!==el) el.value = Math.min(40, c.lel).toFixed(1);
+    const lb = document.getElementById('slv'+i);
+    if (lb) lb.textContent = fmt(c.lel,1);
+  });
+}
+
+function buildSliders(){
+  const box = $('#sliders');
+  box.innerHTML = CH.map((c,i)=>`
+    <div class="simrow">
+      <span>${c.name.split(' ')[0]}</span>
+      <input type="range" min="0" max="40" step="0.5" value="0" id="sl${i}">
+      <b id="slv${i}">0,0</b>
+    </div>`).join('');
+  CH.forEach((c,i)=>{
+    const el = document.getElementById('sl'+i);
+    el.addEventListener('input', ()=>{ S.target[i] = parseFloat(el.value); });
+  });
+}
+
+/* ---------------------------------------------------------------- MQTT */
+function connectMqtt(){
+  const url = $('#broker').value.trim();
+  const prefix = $('#prefix').value.trim().replace(/\/$/,'');
+  localStorage.setItem('sg_broker', url); localStorage.setItem('sg_prefix', prefix);
+
+  if (!window.mqtt){
+    $('#mqttNote').textContent = 'Memuat pustaka MQTT…';
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';
+    s.onload = () => connectMqtt();
+    s.onerror = () => { $('#mqttNote').textContent = 'Gagal memuat pustaka MQTT (periksa koneksi internet).'; };
+    document.head.appendChild(s);
+    return;
+  }
+  disconnectMqtt();
+  $('#mqttNote').textContent = 'Menghubungkan ke '+url+' …';
+  const client = mqtt.connect(url, {
+    clientId:'siaga-gas-web-'+Math.random().toString(16).slice(2,8),
+    clean:true, connectTimeout:8000, reconnectPeriod:4000, keepalive:30
+  });
+  S.mqtt = client;
+
+  client.on('connect', ()=>{
+    stopSim(); S.mode='mqtt'; setModeUI();
+    $('#linkTxt').textContent='MQTT terhubung'; $('#linkDot').className='dot on';
+    $('#mqttNote').textContent='Berlangganan: '+prefix+'/telemetry · /event · /status · /heartbeat';
+    client.subscribe([prefix+'/telemetry',prefix+'/event',prefix+'/status',prefix+'/heartbeat'].join('\n'));
+    logEvent('MQTT','Terhubung ke broker '+url);
+  });
+  client.on('reconnect', ()=> $('#linkTxt').textContent='Menyambung ulang…');
+  client.on('error', e=>{
+    $('#linkTxt').textContent='MQTT error'; $('#linkDot').className='dot bad';
+    $('#mqttNote').textContent='Error: '+(e.message||e);
+  });
+  client.on('close', ()=>{ $('#linkTxt').textContent='MQTT terputus'; $('#linkDot').className='dot'; });
+  client.on('message', (topic, payload)=>{
+    let d; try { d = JSON.parse(payload.toString()); } catch { return; }
+    S.lastMsg = nowMs();
+    if (topic.endsWith('/telemetry')){
+      (d.ch||[]).forEach((c,i)=>{ if (CH[i]){ CH[i].lel = c.lel||0; CH[i].ppm = c.ppm||0; CH[i].fault=!!c.fault; } });
+      S.state = d.state || S.state;
+      S.latched = !!d.latched; S.valve = d.valve||S.valve; S.fan=!!d.fan; S.beacon=!!d.beacon; S.tamper=!!d.tamper;
+      if (d.name) $('#deviceLine').textContent = 'Deteksi Dini Kebocoran Gas LPG & Pengaman Otomatis — ' + d.name;
+      $('#devInfo').textContent = `RSSI ${d.rssi??'—'} dBm · uptime ${d.uptime??'—'} s · galat 0x${(d.err??0).toString(16).padStart(2,'0')}`;
+      S.hist.push({a:CH[0].lel,b:CH[1].lel,c:CH[2].lel}); if (S.hist.length>120) S.hist.shift();
+      renderChannels(); renderSystem(); drawChart();
+    } else if (topic.endsWith('/event')){
+      logEvent(d.type||'EVENT', d.detail||'', d.ch||'-', d.lel);
+    } else if (topic.endsWith('/status')){
+      const on = (d.status==='online');
+      $('#linkDot').className = 'dot '+(on?'on':'bad');
+      $('#linkTxt').textContent = 'Perangkat '+(on?'online':'offline (LWT)');
+      logEvent(on?'ONLINE':'OFFLINE', on?'Perangkat mengirim status online':'Broker menerima last-will: perangkat mati/terputus');
+    } else if (topic.endsWith('/heartbeat')){
+      logEvent('HEARTBEAT','Heartbeat diterima · RSSI '+(d.rssi??'-')+' dBm · uptime '+(d.uptime??'-')+' s');
+    }
+  });
+}
+function disconnectMqtt(){
+  if (S.mqtt){ try{ S.mqtt.end(true); }catch{} S.mqtt=null; }
+  $('#linkTxt').textContent='MQTT belum terhubung'; $('#linkDot').className='dot';
+  if (S.mode==='mqtt'){ startSim(); }
+}
+
+/* ---------------------------------------------------------------- init */
+function init(){
+  buildCards(); buildSliders(); renderChannels(); renderSystem(); drawChart();
+
+  const b = localStorage.getItem('sg_broker'); if (b) $('#broker').value=b;
+  const p = localStorage.getItem('sg_prefix'); if (p) $('#prefix').value=p;
+
+  $('#scNormal').onclick = ()=>{ S.target=[0,0,0]; logEvent('SIMULASI','Skenario: kondisi normal'); };
+  $('#scWarn').onclick   = ()=>{ S.target=[12,6,2]; logEvent('SIMULASI','Skenario: kebocoran kecil di ruang tabung (12 % LEL)'); };
+  $('#scDanger').onclick = ()=>{ S.target=[24,18,9]; logEvent('SIMULASI','Skenario: kebocoran besar — memicu penutupan katup'); };
+  $('#scTamper').onclick = ()=>{
+    S.tamper=!S.tamper;
+    logEvent(S.tamper?'TAMPER':'TAMPER_CLEAR', S.tamper?'Node dilepas / pintu ruang tabung dibuka':'Tamper kembali normal');
+    renderSystem();
+  };
+  $('#btnReset').onclick = ()=>{
+    if (!S.latched){ logEvent('INFO','Reset diabaikan: sistem tidak dalam kondisi latch'); return; }
+    const max = Math.max(...CH.map(c=>c.lel));
+    if (max >= TH.clear){ logEvent('RESET_DITOLAK','Reset ditolak: konsentrasi masih '+fmt(max)+' % LEL (harus < 5 %)'); return; }
+    S.latched=false; S.state='normal'; S.valve='open'; S.fan=false; S.beacon=false; S.belowClearSince=0;
+    S.target=[0,0,0];
+    logEvent('RESET_MANUAL','Katup dibuka kembali setelah area dinyatakan aman (simulasi)');
+    renderSystem();
+  };
+  $('#btnConnect').onclick = connectMqtt;
+  $('#btnDisconnect').onclick = disconnectMqtt;
+
+  setInterval(()=>{ $('#clock').textContent = clock(); }, 1000);
+  $('#clock').textContent = clock();
+
+  // watchdog koneksi: bila 20 s tanpa telemetry → tandai offline
+  setInterval(()=>{
+    if (S.mode==='mqtt' && S.lastMsg && nowMs()-S.lastMsg > 20000){
+      $('#linkTxt').textContent='Data perangkat tidak masuk (>20 s)'; $('#linkDot').className='dot bad';
+    }
+  }, 5000);
+
+  startSim();
+  logEvent('SISTEM','Dashboard siap · mode simulasi aktif');
+}
+init();
+</script>
+</body>
+</html>
